@@ -1,4 +1,7 @@
 class TodoModel {
+  // ============================================================================
+  // Fields
+  // ============================================================================
   final String id;
   String title;
   String description;
@@ -6,6 +9,9 @@ class TodoModel {
   DateTime createdAt;
   String priority; // 'low', 'medium', 'high'
 
+  // ============================================================================
+  // Constructor
+  // ============================================================================
   TodoModel({
     required this.id,
     required this.title,
@@ -13,8 +19,11 @@ class TodoModel {
     this.isCompleted = false,
     required this.createdAt,
     this.priority = 'medium',
-  });//Constructor
+  });
 
+  // ============================================================================
+  // Copy Helper
+  // ============================================================================
   TodoModel copyWith({
     String? id,
     String? title,
@@ -22,38 +31,35 @@ class TodoModel {
     bool? isCompleted,
     DateTime? createdAt,
     String? priority,
-  }) {
-    return TodoModel(
-      id: id ?? this.id,
-      title: title ?? this.title,
-      description: description ?? this.description,
-      isCompleted: isCompleted ?? this.isCompleted,
-      createdAt: createdAt ?? this.createdAt,
-      priority: priority ?? this.priority,
-    );
-  }
+  }) => TodoModel(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    description: description ?? this.description,
+    isCompleted: isCompleted ?? this.isCompleted,
+    createdAt: createdAt ?? this.createdAt,
+    priority: priority ?? this.priority,
+  );
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'title': title,
-      'description': description,
-      'isCompleted': isCompleted,
-      'createdAt': createdAt.toIso8601String(),
-      'priority': priority,
-    };
-  }
+  // ============================================================================
+  // Serialization
+  // ============================================================================
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'description': description,
+    'isCompleted': isCompleted,
+    'createdAt': createdAt.toIso8601String(),
+    'priority': priority,
+  };
 
-  factory TodoModel.fromJson(Map<String, dynamic> json) {
-    return TodoModel(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      description: json['description'] as String? ?? '',
-      isCompleted: json['isCompleted'] as bool? ?? false,
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now(),
-      priority: json['priority'] as String? ?? 'medium',
-    );
-  }
+  factory TodoModel.fromJson(Map<String, dynamic> json) => TodoModel(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    description: json['description'] as String? ?? '',
+    isCompleted: json['isCompleted'] as bool? ?? false,
+    createdAt: json['createdAt'] != null
+        ? DateTime.parse(json['createdAt'] as String)
+        : DateTime.now(),
+    priority: json['priority'] as String? ?? 'medium',
+  );
 }

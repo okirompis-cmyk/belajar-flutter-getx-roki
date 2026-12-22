@@ -1,12 +1,13 @@
-part of 'app_pages.dart';
-// DO NOT EDIT. This is code generated via package:get_cli/get_cli.dart
-
 abstract class Routes {
-  Routes._();
-  static const HOME = _Paths.HOME;
-}
-
-abstract class _Paths {
-  _Paths._();
-  static const HOME = '/home';
+  static const splash = '/';
+  static const login = '/login';
+  static const register = '/register';
+  static const shell = '/shell';
+  static const products = '/products';
+  static const categories = '/categories';
+  static const cashier = '/cashier';
+  static const transactions = '/transactions';
+  static const inventory = '/inventory';
+  static const reports = '/reports';
+  static const settings = '/settings';
 }
