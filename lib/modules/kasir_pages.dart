@@ -18,17 +18,18 @@ class SplashPage extends StatelessWidget {
         app.currentUser.value == null ? Routes.login : Routes.shell,
       );
     });
-    return const Scaffold(
+    return Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.store_mall_directory, size: 72, color: Colors.blue),
-            SizedBox(height: 16),
-            Text(
-              'Kasir Warung',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            Image.asset(
+              'assets/images/rochis_logo.png',
+              width: 220,
+              height: 220,
+              fit: BoxFit.contain,
             ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -48,8 +49,12 @@ class LoginPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Icon(Icons.storefront, size: 72, color: Colors.blue),
-          const SizedBox(height: 24),
+          Image.asset(
+            'assets/images/rochis_logo.png',
+            height: 180,
+            fit: BoxFit.contain,
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: email,
             decoration: const InputDecoration(
@@ -229,7 +234,19 @@ class DashboardPage extends StatelessWidget {
       final revenue = today.fold<double>(0, (sum, t) => sum + t.total);
       final stock = app.productList.fold<int>(0, (sum, p) => sum + p.stock);
       return Scaffold(
-        appBar: AppBar(title: const Text('Kasir Warung')),
+        appBar: AppBar(
+          title: Row(
+            children: [
+              Image.asset(
+                'assets/images/rochis_logo.png',
+                height: 44,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 8),
+              const Text('Kasir Warung'),
+            ],
+          ),
+        ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
