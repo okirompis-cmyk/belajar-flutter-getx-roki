@@ -6,4 +6,5 @@ String formatCurrency(num value) => NumberFormat.currency(
   decimalDigits: 0,
 ).format(value);
 
-String formatDate(DateTime value) => DateFormat('dd-MM-yyyy').format(value);
+String formatDate(DateTime value) =>
+    DateFormat('dd-MM-yyyy • HH:mm').format(value.toLocal());
