@@ -87,19 +87,15 @@ class ProductRepository {
     } else {
       items.add(product);
     }
-    await _storage.writeList(
-      StorageKeys.products,
-      items.map((p) => p.toJson()).toList(),
-    );
+    await saveAll(items);
   }
 
-  Future<void> delete(String id) async {
-    final items = all()..removeWhere((p) => p.id == id);
-    await _storage.writeList(
-      StorageKeys.products,
-      items.map((p) => p.toJson()).toList(),
-    );
-  }
+  Future<void> saveAll(Iterable<ProductModel> items) => _storage.writeList(
+    StorageKeys.products,
+    items.map((p) => p.toJson()).toList(),
+  );
+
+  Future<void> delete(String id) => saveAll(all().where((p) => p.id != id));
 }
 
 class CategoryRepository {

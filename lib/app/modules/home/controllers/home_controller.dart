@@ -1,6 +1,7 @@
 import 'package:belajar_flutter_get/app/core/theme/app_colors.dart';
 import 'package:belajar_flutter_get/app/data/models/todo_model.dart';
 import 'package:belajar_flutter_get/app/data/services/storage_service.dart';
+import 'package:belajar_flutter_get/core/services/notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -104,7 +105,7 @@ class HomeController extends GetxController {
       await saveTodosToStorage();
     }
 
-    Get.snackbar(
+    notifyInApp(
       'Storage Berganti!',
       'Sekarang aktif: ${currentStorage.name}',
       snackPosition: SnackPosition.BOTTOM,
@@ -179,7 +180,7 @@ class HomeController extends GetxController {
     // Simpan perubahan ke storage
     await saveTodosToStorage();
 
-    Get.snackbar(
+    notifyInApp(
       'Berhasil!',
       'Todo "${todo.title}" telah ditambahkan (${currentStorage.name})',
       snackPosition: SnackPosition.BOTTOM,
@@ -207,7 +208,7 @@ class HomeController extends GetxController {
       //  Simpan perubahan ke storage
       await saveTodosToStorage();
 
-      Get.snackbar(
+      notifyInApp(
         'Dihapus!',
         '"${todo.title}" telah dihapus',
         snackPosition: SnackPosition.BOTTOM,
@@ -235,7 +236,7 @@ class HomeController extends GetxController {
       // 💾 Simpan perubahan ke storage
       await saveTodosToStorage();
 
-      Get.snackbar(
+      notifyInApp(
         'Diperbarui!',
         'Todo berhasil diperbarui',
         snackPosition: SnackPosition.BOTTOM,

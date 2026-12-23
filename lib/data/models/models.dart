@@ -46,6 +46,7 @@ class ProductModel {
   final int stock;
   final String unit;
   final int minimumStock;
+  final String? photoBase64;
   final DateTime createdAt;
   final DateTime updatedAt;
   const ProductModel({
@@ -58,6 +59,7 @@ class ProductModel {
     required this.stock,
     required this.unit,
     required this.minimumStock,
+    this.photoBase64,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -71,6 +73,7 @@ class ProductModel {
     stock: json['stock'] as int,
     unit: json['unit'] as String,
     minimumStock: json['minimumStock'] as int,
+    photoBase64: json['photoBase64'] as String?,
     createdAt: DateTime.parse(json['createdAt'] as String),
     updatedAt: DateTime.parse(json['updatedAt'] as String),
   );
@@ -84,6 +87,7 @@ class ProductModel {
     'stock': stock,
     'unit': unit,
     'minimumStock': minimumStock,
+    if (photoBase64 != null) 'photoBase64': photoBase64,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -107,6 +111,7 @@ class ProductModel {
     stock: stock ?? this.stock,
     unit: unit ?? this.unit,
     minimumStock: minimumStock ?? this.minimumStock,
+    photoBase64: photoBase64,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -117,11 +122,15 @@ class TransactionItemModel {
   final String productName;
   final int quantity;
   final double price;
+  final double? unitCost;
+  final String? category;
   const TransactionItemModel({
     required this.productId,
     required this.productName,
     required this.quantity,
     required this.price,
+    this.unitCost,
+    this.category,
   });
   factory TransactionItemModel.fromJson(Map<String, dynamic> json) =>
       TransactionItemModel(
@@ -129,12 +138,16 @@ class TransactionItemModel {
         productName: json['productName'] as String,
         quantity: json['quantity'] as int,
         price: (json['price'] as num).toDouble(),
+        unitCost: (json['unitCost'] as num?)?.toDouble(),
+        category: json['category'] as String?,
       );
   Map<String, dynamic> toJson() => {
     'productId': productId,
     'productName': productName,
     'quantity': quantity,
     'price': price,
+    if (unitCost != null) 'unitCost': unitCost,
+    if (category != null) 'category': category,
   };
   double get subtotal => quantity * price;
 }
@@ -148,6 +161,7 @@ class TransactionModel {
   final double discount;
   final double paid;
   final String paymentMethod;
+  final String? saleType;
   const TransactionModel({
     required this.id,
     required this.invoice,
@@ -157,6 +171,7 @@ class TransactionModel {
     required this.discount,
     required this.paid,
     required this.paymentMethod,
+    this.saleType,
   });
   factory TransactionModel.fromJson(Map<String, dynamic> json) =>
       TransactionModel(
@@ -174,6 +189,7 @@ class TransactionModel {
         discount: (json['discount'] as num).toDouble(),
         paid: (json['paid'] as num).toDouble(),
         paymentMethod: json['paymentMethod'] as String,
+        saleType: json['saleType'] as String?,
       );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -184,6 +200,7 @@ class TransactionModel {
     'discount': discount,
     'paid': paid,
     'paymentMethod': paymentMethod,
+    if (saleType != null) 'saleType': saleType,
   };
   double get subtotal => items.fold(0, (sum, item) => sum + item.subtotal);
   double get total =>

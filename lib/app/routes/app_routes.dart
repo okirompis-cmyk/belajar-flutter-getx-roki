@@ -8,6 +8,7 @@ abstract class Routes {
   static const cashier = '/cashier';
   static const transactions = '/transactions';
   static const inventory = '/inventory';
+  static const finance = '/finance';
   static const reports = '/reports';
   static const settings = '/settings';
 }
