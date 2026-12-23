@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:belajar_flutter_get/app/bindings/initial_binding.dart';
 import 'package:belajar_flutter_get/app/controllers/app_controller.dart';
+import 'package:belajar_flutter_get/app/routes/app_pages.dart';
+import 'package:belajar_flutter_get/core/constants/rochis_palette.dart';
 import 'package:belajar_flutter_get/core/constants/storage_keys.dart';
 import 'package:belajar_flutter_get/core/services/notification_service.dart';
 import 'package:belajar_flutter_get/core/utils/formatters.dart';
@@ -9,6 +11,7 @@ import 'package:belajar_flutter_get/data/models/models.dart';
 import 'package:belajar_flutter_get/modules/kasir_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -64,18 +67,48 @@ void main() {
     });
     Get.put<NotificationService>(_TestNotifications(), permanent: true);
     await tester.pumpWidget(
-      GetMaterialApp(initialBinding: InitialBinding(), home: const ShellPage()),
+      GetMaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('en'), Locale('id')],
+        initialBinding: InitialBinding(),
+        getPages: AppPages.routes,
+        home: const ShellPage(),
+      ),
     );
     final app = Get.find<AppController>();
     final nav = find.byType(NavigationBar);
     Finder tab(String label) =>
         find.descendant(of: nav, matching: find.text(label));
-    expect(find.text('Makaroni Keju (2 pcs)'), findsOneWidget);
-
-    await tester.tap(tab('Kasir'));
+    expect(find.text('Sisa 2 pcs • SKU MK'), findsOneWidget);
+    expect(find.text('Makanan'), findsOneWidget);
+    expect(find.text('Transaksi terbaru'), findsNothing);
+    expect(find.text('Laporan Penjualan'), findsNothing);
+    final stockIcon = find.byIcon(Icons.warehouse_outlined);
+    expect(tester.widget<Icon>(stockIcon).color, rochisRed);
+    final badge = find.ancestor(
+      of: stockIcon,
+      matching: find.byType(CircleAvatar),
+    );
+    expect(tester.widget<CircleAvatar>(badge).backgroundColor, rochisGold);
+    await tester.tap(stockIcon);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Tambah Makaroni Keju'));
-    await tester.pump();
+    expect(find.text('Stok 2 pcs • Minimum 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tambah stok Makaroni Keju (SKU MK)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stok 3 pcs • Minimum 2'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak ada produk dengan stok menipis'), findsOneWidget);
+
+    await tester.tap(tab('Produk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stok 3 pcs'), findsOneWidget);
+    await tester.tap(find.text('Pesan'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(nav).selectedIndex, 2);
+    expect(find.text('Jenis penjualan'), findsNothing);
+    expect(find.text('Eceran'), findsNothing);
+    expect(find.text('Metode pembayaran'), findsOneWidget);
     expect(
       find.text('Subtotal (1 item): ${formatCurrency(5000)}'),
       findsOneWidget,
@@ -86,12 +119,42 @@ void main() {
       find.text('Subtotal (0 item): ${formatCurrency(0)}'),
       findsOneWidget,
     );
+    await tester.tap(find.text('Pilih produk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pesan'));
+    await tester.pumpAndSettle();
+    await tester.tap(tab('Produk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pesan (1)'));
+    await tester.pumpAndSettle();
+    expect(app.quantity('sample'), 2);
+    await tester.tap(tab('Dashboard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.warehouse_outlined));
+    await tester.pumpAndSettle();
+    final reduceStock = find.byTooltip('Kurangi stok Makaroni Keju (SKU MK)');
+    await tester.tap(reduceStock);
+    await tester.tap(reduceStock);
+    await tester.pumpAndSettle();
+    expect(find.text('Stok 1 pcs • Minimum 2'), findsOneWidget);
+    expect(app.quantity('sample'), 1);
+    await tester.tap(find.byTooltip('Tambah stok Makaroni Keju (SKU MK)'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Sisa 2 pcs • SKU MK'), findsOneWidget);
+    await tester.tap(tab('Kasir'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Tambah Makaroni Keju'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Kurangi Makaroni Keju'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '10000');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Selesai & Bayar'));
-    await tester.tap(find.text('Selesai & Bayar'));
+    final checkout = find.text('Selesai & Bayar');
+    await Scrollable.ensureVisible(tester.element(checkout), alignment: 1);
+    await tester.pumpAndSettle();
+    await tester.tap(checkout);
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
@@ -109,6 +172,58 @@ void main() {
 
     await tester.tap(tab('Produk'));
     await tester.pumpAndSettle();
+    expect(find.byType(SliverGrid), findsOneWidget);
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'tidak tersedia');
+    await tester.pump();
+    expect(find.text('Tidak ada produk yang cocok'), findsOneWidget);
+    await tester.enterText(search, 'MK');
+    await tester.pump();
+    expect(find.text('Makaroni Keju'), findsOneWidget);
+
+    const picker = MethodChannel('plugins.flutter.io/image_picker');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      picker,
+      (_) async => File('assets/images/rochis_logo.png').absolute.path,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        picker,
+        null,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('sample')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Pilih foto'));
+      for (
+        var i = 0;
+        i < 100 && find.text('Ganti foto').evaluate().isEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    expect(find.text('Ganti foto'), findsOneWidget);
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    final saved = app.products.all().single;
+    expect(saved.photoBase64, isNotEmpty);
+    expect(saved.copyWith(stock: 0).photoBase64, saved.photoBase64);
+    expect(find.byType(Image), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('sample')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus foto'));
+    await tester.pump();
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(app.products.all().single.photoBase64, isNull);
     await tester.tap(find.byTooltip('Hapus Makaroni Keju'));
     await tester.pumpAndSettle();
     expect(find.text('Hapus produk?'), findsOneWidget);
@@ -126,7 +241,95 @@ void main() {
     await tester.tap(tab('Dashboard'));
     await tester.pumpAndSettle();
     expect(find.text('Tidak ada produk dengan stok menipis'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(2));
+    expect(find.text('0'), findsOneWidget);
+    expect(transaction.saleType, isNull);
+    expect(transaction.items.single.unitCost, 3000);
+    await tester.tap(find.byIcon(Icons.payments_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Keuangan'), findsOneWidget);
+    expect(find.text('Pendapatan usaha'), findsOneWidget);
+    expect(find.text('Pencairan'), findsNothing);
+    expect(find.text(formatCurrency(transaction.total)), findsWidgets);
+    final next = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Hari berikutnya',
+    );
+    expect(tester.widget<IconButton>(next).onPressed, isNull);
+    await tester.tap(find.byTooltip('Hari sebelumnya'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(next).onPressed, isNotNull);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(next).onPressed, isNull);
+    final customDate = find.text('Pilih tanggal');
+    await tester.ensureVisible(customDate);
+    await tester.pumpAndSettle();
+    await tester.tap(customDate.hitTestable());
+    await tester.pumpAndSettle();
+    final dialog = find.byType(DatePickerDialog);
+    final financePicker = tester.widget<DatePickerDialog>(dialog);
+    expect(financePicker.lastDate, DateUtils.dateOnly(DateTime.now()));
+    final cancel = MaterialLocalizations.of(
+      tester.element(dialog),
+    ).cancelButtonLabel;
+    await tester.tap(find.text(cancel).hitTestable());
+    await tester.pumpAndSettle();
+    final activity = find.text(transaction.invoice);
+    final activityFilter = find.text('QRIS');
+    await tester.ensureVisible(activityFilter);
+    await tester.pumpAndSettle();
+    await tester.tap(activityFilter.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('0 transaksi'), findsOneWidget);
+    expect(activity, findsNothing);
+    expect(find.text(formatCurrency(transaction.total)), findsWidgets);
+    final allActivities = find.text('Semua');
+    await tester.ensureVisible(allActivities);
+    await tester.pumpAndSettle();
+    await tester.tap(allActivities.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('1 transaksi'), findsOneWidget);
+    expect(activity, findsOneWidget);
+    await tester.ensureVisible(find.text('Laporan'));
+    await tester.tap(find.text('Laporan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Analisis Penjualan'), findsOneWidget);
+    expect(find.text('Total laba kotor'), findsOneWidget);
+    expect(find.text(formatCurrency(2000)), findsWidgets);
+
+    app.transactionList.assignAll([
+      for (final month in [1, 2])
+        TransactionModel.fromJson({
+          ...transaction.toJson(),
+          'createdAt': DateTime(2027, month, 28, 23, 59).toIso8601String(),
+        }),
+    ]);
+    await tester.pumpAndSettle();
+    final filters = find.byType(DropdownMenu<int>);
+    final years = tester.widget<DropdownMenu<int>>(filters.first);
+    expect(
+      years.dropdownMenuEntries.map((entry) => entry.value),
+      containsAllInOrder([0, 2027, 2028, 2029, 2030]),
+    );
+    await tester.tap(filters.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '2027').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('2 unit'), findsWidgets);
+    await tester.tap(filters.last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(MenuItemButton, 'Februari').hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 unit'), findsNothing);
+    expect(find.text('1 unit'), findsWidgets);
+    await tester.tap(find.text('Pilih tanggal'));
+    await tester.pumpAndSettle();
+    final pickerDialog = tester.widget<DateRangePickerDialog>(
+      find.byType(DateRangePickerDialog),
+    );
+    expect(pickerDialog.firstDate, DateTime(2027, 2, 1));
+    expect(pickerDialog.lastDate, DateTime(2027, 2, 28));
   });
 }
 
