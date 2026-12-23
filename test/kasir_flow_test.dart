@@ -103,7 +103,47 @@ void main() {
     await tester.tap(tab('Produk'));
     await tester.pumpAndSettle();
     expect(find.text('Stok 3 pcs'), findsOneWidget);
+    await tester.tap(find.text('Keranjang (0)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keranjang kosong'), findsOneWidget);
+    expect(find.text('Lanjut ke Kasir'), findsNothing);
+    await tester.tap(find.text('Pilih produk'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pesan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pesan (1)'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(nav).selectedIndex, 1);
+    await tester.tap(find.text('Keranjang (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keranjang Pesanan'), findsOneWidget);
+    expect(find.text('Metode pembayaran'), findsNothing);
+    expect(
+      find.text('Subtotal (2 item): ${formatCurrency(10000)}'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Tambah Makaroni Keju'));
+    await tester.pumpAndSettle();
+    final cartAdd = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton && widget.tooltip == 'Tambah Makaroni Keju',
+    );
+    expect(tester.widget<IconButton>(cartAdd).onPressed, isNull);
+    await tester.tap(find.byTooltip('Kurangi Makaroni Keju'));
+    await tester.pumpAndSettle();
+    expect(app.cartItemCount, 2);
+    await tester.tap(find.byTooltip('Hapus Makaroni Keju dari pesanan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keranjang kosong'), findsOneWidget);
+    await tester.tap(find.text('Pilih produk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pesan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keranjang (1)'));
+    await tester.pumpAndSettle();
+    expect(app.products.all().single.stock, 3);
+    expect(app.transactions.all(), isEmpty);
+    await tester.tap(find.text('Lanjut ke Kasir'));
     await tester.pumpAndSettle();
     expect(tester.widget<NavigationBar>(nav).selectedIndex, 2);
     expect(find.text('Jenis penjualan'), findsNothing);
@@ -122,8 +162,6 @@ void main() {
     await tester.tap(find.text('Pilih produk'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pesan'));
-    await tester.pumpAndSettle();
-    await tester.tap(tab('Produk'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pesan (1)'));
     await tester.pumpAndSettle();
@@ -296,11 +334,38 @@ void main() {
     expect(find.text('Total laba kotor'), findsOneWidget);
     expect(find.text(formatCurrency(2000)), findsWidgets);
 
+    Finder cardValue(String title, String value) => find.descendant(
+      of: find.ancestor(of: find.text(title), matching: find.byType(Card)),
+      matching: find.text(value),
+    );
+    const foodCard = 'Produk makanan terjual';
+    const drinkCard = 'Produk minuman terjual';
+    expect(cardValue(foodCard, '1 porsi'), findsOneWidget);
+    expect(cardValue(drinkCard, '0 cup'), findsOneWidget);
+
     app.transactionList.assignAll([
       for (final month in [1, 2])
         TransactionModel.fromJson({
           ...transaction.toJson(),
           'createdAt': DateTime(2027, month, 28, 23, 59).toIso8601String(),
+          'saleType': month == 1 ? 'Eceran' : null,
+          'items': [
+            transaction.items.single.toJson(),
+            TransactionItemModel(
+              productId: 'drink-$month',
+              productName: month == 1 ? 'Es Teh' : 'Es Jeruk',
+              quantity: month == 1 ? 3 : 1,
+              price: 4000,
+              category: 'Minuman',
+            ).toJson(),
+            if (month == 1)
+              const TransactionItemModel(
+                productId: 'other',
+                productName: 'Produk lainnya',
+                quantity: 4,
+                price: 4000,
+              ).toJson(),
+          ],
         }),
     ]);
     await tester.pumpAndSettle();
@@ -314,16 +379,54 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, '2027').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.text('2 unit'), findsWidgets);
+    expect(cardValue(foodCard, '2 porsi'), findsOneWidget);
+    expect(cardValue(drinkCard, '4 cup'), findsOneWidget);
+    expect(find.text('Produk terjual'), findsNothing);
+    expect(find.text('4 item'), findsNothing);
+    expect(find.text('Produk terlaris'), findsNothing);
+    expect(find.text('Kategori terlaris'), findsNothing);
+    expect(find.text('Minuman terlaris'), findsNothing);
+    final reportScroll = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
     await tester.tap(filters.last);
     await tester.pumpAndSettle();
     await tester.tap(
       find.widgetWithText(MenuItemButton, 'Februari').hitTestable(),
     );
     await tester.pumpAndSettle();
-    expect(find.text('2 unit'), findsNothing);
-    expect(find.text('1 unit'), findsWidgets);
-    await tester.tap(find.text('Pilih tanggal'));
+    expect(cardValue(foodCard, '1 porsi'), findsOneWidget);
+    expect(cardValue(drinkCard, '1 cup'), findsOneWidget);
+    final salesTypeTitle = find.text('Jenis penjualan');
+    await tester.scrollUntilVisible(
+      salesTypeTitle,
+      150,
+      scrollable: reportScroll,
+    );
+    final salesTypeCard = find.ancestor(
+      of: salesTypeTitle,
+      matching: find.byType(Card),
+    );
+    Finder salesType(String label) =>
+        find.descendant(of: salesTypeCard, matching: find.text(label));
+    expect(salesType('Makanan · 50%'), findsOneWidget);
+    expect(salesType('Minuman · 50%'), findsOneWidget);
+    expect(
+      salesType('Berdasarkan jumlah porsi dan cup terjual'),
+      findsOneWidget,
+    );
+    expect(salesType('Tidak tercatat · 100%'), findsNothing);
+    expect(salesType('Eceran · 100%'), findsNothing);
+    final reportDateButton = find.text('Pilih tanggal');
+    await tester.scrollUntilVisible(
+      reportDateButton,
+      -150,
+      scrollable: reportScroll,
+    );
+    await tester.ensureVisible(reportDateButton);
+    await tester.pumpAndSettle();
+    await tester.tap(reportDateButton.hitTestable());
     await tester.pumpAndSettle();
     final pickerDialog = tester.widget<DateRangePickerDialog>(
       find.byType(DateRangePickerDialog),

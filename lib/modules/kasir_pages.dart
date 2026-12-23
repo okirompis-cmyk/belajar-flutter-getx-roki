@@ -4,10 +4,13 @@ import 'package:get/get.dart';
 import '../app/controllers/app_controller.dart';
 import '../app/routes/app_routes.dart';
 import '../core/constants/rochis_palette.dart';
+import '../core/services/biometric_service.dart';
 import '../core/services/notification_service.dart';
 import '../core/utils/formatters.dart';
 import '../data/models/models.dart';
+import 'cart_page.dart';
 import 'inventory_page.dart';
+import 'printer_settings_view.dart';
 import 'products_page.dart';
 import 'transactions_page.dart';
 
@@ -100,7 +103,7 @@ class _ShellPageState extends State<ShellPage> {
       index: index,
       children: [
         const DashboardPage(),
-        ProductsPage(onOrder: () => _select(2)),
+        ProductsPage(onCheckout: () => _select(2)),
         CashierPage(onBrowse: () => _select(1)),
         TickerMode(enabled: index == 3, child: const TransactionsPage()),
         const SettingsPage(),
@@ -376,10 +379,7 @@ class _CashierPageState extends State<CashierPage> {
           0,
           (sum, p) => sum + p.salePrice * (quantities[p.id] ?? 0),
         );
-        final count = products.fold<int>(
-          0,
-          (sum, p) => sum + (quantities[p.id] ?? 0),
-        );
+        final count = app.cartItemCount;
         final discountValue = _amount(discount);
         final paidValue = _amount(paid);
         final total = (subtotal - (discountValue ?? 0)).clamp(0, subtotal);
@@ -413,56 +413,11 @@ class _CashierPageState extends State<CashierPage> {
             if (i <= products.length) {
               final p = products[i - 1];
               final qty = quantities[p.id] ?? 0;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ListTile(
-                        title: Text(p.name),
-                        subtitle: Text(
-                          '${productCode(p)} • ${formatCurrency(p.salePrice)}\nStok ${p.stock} ${p.unit}',
-                        ),
-                        isThreeLine: true,
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            IconButton(
-                              color: rochisRed,
-                              tooltip: 'Kurangi ${p.name}',
-                              onPressed: processing
-                                  ? null
-                                  : () => app.removeFromCart(p.id),
-                              icon: const Icon(Icons.remove_circle_outline),
-                            ),
-                            Text('$qty', semanticsLabel: '$qty dipilih'),
-                            IconButton(
-                              color: rochisRed,
-                              tooltip: 'Tambah ${p.name}',
-                              onPressed: processing || qty >= p.stock
-                                  ? null
-                                  : () => app.addToCart(p.id),
-                              icon: const Icon(Icons.add_circle_outline),
-                            ),
-                            IconButton(
-                              color: rochisRed,
-                              tooltip: 'Hapus ${p.name} dari pesanan',
-                              onPressed: processing
-                                  ? null
-                                  : () => app.removeFromCart(p.id, all: true),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              return CartItemCard(
+                app: app,
+                product: p,
+                quantity: qty,
+                processing: processing,
               );
             }
             return Card(
@@ -587,8 +542,140 @@ class _CashierPageState extends State<CashierPage> {
   }
 }
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  Future<void> _manageAccess(AppController app, {bool? biometric}) async {
+    final user = app.currentUser.value;
+    if (user == null) return;
+    var password = '';
+    var busy = false;
+    String? error;
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => PopScope(
+          canPop: !busy,
+          child: AlertDialog(
+            title: Text(
+              biometric == null
+                  ? 'Buat kode pemulihan'
+                  : 'Konfirmasi kata sandi',
+            ),
+            scrollable: true,
+            content: Column(
+              children: [
+                Text(
+                  biometric == null
+                      ? 'Kode baru menggantikan kode lama. Simpan di tempat aman di luar aplikasi.'
+                      : biometric
+                      ? 'Semua biometrik yang terdaftar di perangkat ini dapat membuka akun ${user.email}. Aktifkan hanya di perangkat pribadi.'
+                      : 'Nonaktifkan masuk dengan biometrik untuk akun ini.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  enabled: !busy,
+                  obscureText: true,
+                  onChanged: (value) => password = value,
+                  decoration: InputDecoration(
+                    labelText: 'Kata sandi saat ini',
+                    errorText: error,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(context),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        update(() {
+                          busy = true;
+                          error = null;
+                        });
+                        try {
+                          if (app.auth.login(user.email, password)?.id !=
+                              user.id) {
+                            throw StateError('Kata sandi salah.');
+                          }
+                          if (biometric == true &&
+                              !await Get.find<BiometricService>().verify(
+                                'Verifikasi biometrik untuk mengaktifkan masuk ke Kasir ROCHIS.',
+                              ))
+                            return;
+                          if (!context.mounted ||
+                              app.currentUser.value?.id != user.id)
+                            return;
+                          String? result;
+                          if (biometric == null) {
+                            result = await app.auth.createRecoveryCode(
+                              user,
+                              password,
+                            );
+                          } else {
+                            await app.auth.setBiometric(
+                              user,
+                              password,
+                              biometric,
+                            );
+                          }
+                          if (context.mounted) Navigator.pop(context, result);
+                        } on StateError catch (e) {
+                          if (context.mounted) update(() => error = e.message);
+                        } catch (_) {
+                          if (context.mounted)
+                            update(
+                              () => error = 'Tidak dapat menyimpan. Coba lagi.',
+                            );
+                        } finally {
+                          if (context.mounted) update(() => busy = false);
+                        }
+                      },
+                child: Text(busy ? 'Memproses…' : 'Konfirmasi'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {});
+    if (code == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Simpan kode pemulihan'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Kode hanya ditampilkan sekali. Simpan di tempat aman. Jangan bagikan.',
+            ),
+            const SizedBox(height: 12),
+            SelectableText(code),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = Get.find<AppController>();
@@ -602,6 +689,12 @@ class SettingsPage extends StatelessWidget {
               title: const Text('Pengguna'),
               subtitle: Text(app.currentUser.value?.email ?? ''),
             ),
+            ListTile(
+              leading: const Icon(Icons.print_outlined),
+              title: const Text('Pengaturan Printer'),
+              subtitle: const Text('Printer struk thermal 58 mm'),
+              onTap: () => PrinterSettingsView.open(context),
+            ),
             SwitchListTile(
               value: true,
               onChanged: (_) {},
@@ -612,12 +705,23 @@ class SettingsPage extends StatelessWidget {
               onChanged: (_) {},
               title: const Text('Notifikasi stok'),
             ),
-            ListTile(
-              title: const Text('Tentang autentikasi'),
-              subtitle: const Text(
-                'Autentikasi lokal adalah demonstrasi, bukan setara autentikasi server produksi.',
+            if (app.currentUser.value case final user?) ...[
+              SwitchListTile(
+                value: app.auth.biometricUser()?.id == user.id,
+                onChanged: (enabled) => _manageAccess(app, biometric: enabled),
+                secondary: const Icon(Icons.fingerprint),
+                title: const Text('Masuk dengan biometrik'),
+                subtitle: const Text(
+                  'Gunakan sidik jari atau biometrik perangkat.',
+                ),
               ),
-            ),
+              ListTile(
+                leading: const Icon(Icons.key_outlined),
+                title: const Text('Buat kode pemulihan'),
+                subtitle: const Text('Simpan sebelum lupa kata sandi.'),
+                onTap: () => _manageAccess(app),
+              ),
+            ],
             const SizedBox(height: 16),
             OutlinedButton(
               onPressed: () async {
