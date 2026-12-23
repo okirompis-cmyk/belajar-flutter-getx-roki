@@ -1,6 +1,15 @@
+import 'package:belajar_flutter_get/app/controllers/app_controller.dart';
+import 'package:belajar_flutter_get/app/controllers/printer_controller.dart';
+import 'package:belajar_flutter_get/core/constants/storage_keys.dart';
+import 'package:belajar_flutter_get/core/services/notification_service.dart';
+import 'package:belajar_flutter_get/core/services/receipt_generator_service.dart';
+import 'package:belajar_flutter_get/core/services/storage_service.dart';
 import 'package:belajar_flutter_get/data/models/models.dart';
+import 'package:belajar_flutter_get/data/repositories/repositories.dart';
 import 'package:belajar_flutter_get/modules/transactions_page.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 
 TransactionModel _sale(String id, DateTime date) => TransactionModel(
   id: id,
@@ -14,35 +23,65 @@ TransactionModel _sale(String id, DateTime date) => TransactionModel(
 );
 
 void main() {
-  test('24 jam memakai kedua batas inklusif dan menolak waktu mendatang', () {
-    final now = DateTime.utc(2026, 1, 1, 10);
-    final cutoff = now.subtract(const Duration(hours: 24));
-    const tick = Duration(microseconds: 1);
-    final older = _sale('older', cutoff.subtract(tick));
-    final boundary = _sale('boundary', cutoff.toLocal());
-    final newest = _sale('now', now);
-    final future = _sale('future', now.add(tick));
-    final all = [boundary, future, older, newest];
-
-    expect(transactionsInPeriod(all, TransactionPeriod.last24Hours, now: now), [
-      newest,
-      boundary,
+  testWidgets('riwayat harian berganti tengah malam tanpa menghapus data', (
+    tester,
+  ) async {
+    addTearDown(Get.reset);
+    var now = DateTime(2026, 12, 31, 23, 59, 59);
+    final storage = _TransactionStorage([
+      _sale('kemarin', DateTime(2026, 12, 30, 23, 59, 59)),
+      _sale('pagi', DateTime(2026, 12, 31, 8)),
+      _sale('malam', now.toUtc()),
     ]);
-    expect(
-      transactionsInPeriod(
-        all,
-        TransactionPeriod.last24Hours,
-        now: now.add(tick),
+    final app = Get.put(
+      AppController(
+        AuthRepository(storage),
+        ProductRepository(storage),
+        CategoryRepository(storage),
+        TransactionRepository(storage),
+        NotificationService(),
       ),
-      [future, newest],
     );
-    expect(transactionsInPeriod(all, TransactionPeriod.all, now: now), [
-      future,
-      newest,
-      boundary,
-      older,
+    Get.put<PrinterController>(
+      PrinterController(storage, const ReceiptGeneratorService()),
+      permanent: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: TransactionsPage(now: () => now)),
+    );
+    expect(find.text('31 Desember 2026'), findsOneWidget);
+    expect(find.text('2 transaksi'), findsOneWidget);
+    expect(find.text('INV-malam'), findsOneWidget);
+    expect(find.text('INV-pagi'), findsOneWidget);
+    expect(find.text('INV-kemarin'), findsNothing);
+
+    now = DateTime(2027, 1, 1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Belum ada transaksi hari ini'), findsOneWidget);
+    expect(find.text('INV-malam'), findsNothing);
+    expect(app.transactionList, hasLength(3));
+
+    await tester.tap(find.text('Tahun'));
+    await tester.pumpAndSettle();
+    final yearFilter = tester.widget<DropdownButton<int>>(
+      find.byType(DropdownButton<int>),
+    );
+    expect(yearFilter.items!.map((item) => item.value), [
+      2026,
+      2027,
+      2028,
+      2029,
+      2030,
     ]);
-    expect(all, [boundary, future, older, newest]);
+    expect(yearFilter.value, 2027);
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026').last);
+    await tester.pumpAndSettle();
+    expect(find.text('3 transaksi'), findsOneWidget);
+    expect(find.text('31 Desember 2026'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('30 Desember 2026'), 150);
+    expect(find.text('30 Desember 2026'), findsOneWidget);
   });
 
   test('Bulan dan Tahun mengikuti batas kalender lokal', () {
@@ -72,4 +111,32 @@ void main() {
       firstJanuary,
     ]);
   });
+}
+
+class _TransactionStorage implements StorageService {
+  _TransactionStorage(this.sales);
+
+  final List<TransactionModel> sales;
+
+  @override
+  T? read<T>(String key) => null;
+
+  @override
+  List<Map<String, dynamic>> readList(String key) => switch (key) {
+    StorageKeys.transactions => [for (final sale in sales) sale.toJson()],
+    StorageKeys.categories => [
+      const CategoryModel(id: 'm', name: 'Makanan').toJson(),
+    ],
+    _ => [],
+  };
+
+  @override
+  Future<void> write(String key, dynamic value) => throw UnimplementedError();
+
+  @override
+  Future<void> writeList(String key, List<Map<String, dynamic>> value) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> remove(String key) => throw UnimplementedError();
 }

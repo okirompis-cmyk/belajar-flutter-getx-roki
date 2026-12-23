@@ -27,6 +27,8 @@ class AppController extends GetxController {
   Future<void> _pendingWrite = Future<void>.value();
 
   int quantity(String productId) => _cart[productId] ?? 0;
+  int get cartItemCount =>
+      _cart.values.fold(0, (sum, quantity) => sum + quantity);
   bool get checkingOut => _checkingOut.value;
 
   bool addToCart(String id) {

@@ -26,6 +26,25 @@ class SalesTotals {
   }
 }
 
+enum SalesProductKind {
+  food('porsi'),
+  drink('cup'),
+  other('item');
+
+  const SalesProductKind(this.label);
+
+  final String label;
+
+  static SalesProductKind fromCategory(String? category) =>
+      switch (category?.trim().toLowerCase()) {
+        'makanan' => food,
+        'minuman' => drink,
+        _ => other,
+      };
+}
+
+typedef SoldProduct = ({String name, SalesProductKind kind, int quantity});
+
 class SalesReport {
   SalesReport(
     Iterable<TransactionModel> sales, {
@@ -46,8 +65,6 @@ class SalesReport {
       monthly
           .putIfAbsent(DateTime(day.year, day.month), SalesTotals.new)
           .add(sale);
-      final type = sale.saleType ?? 'Tidak tercatat';
-      saleTypes.update(type, (value) => value + 1, ifAbsent: () => 1);
       payments.update(
         sale.paymentMethod,
         (value) => value + 1,
@@ -55,11 +72,18 @@ class SalesReport {
       );
       final subtotal = sale.subtotal;
       for (final item in sale.items) {
-        productNames.putIfAbsent(item.productId, () => item.productName);
-        unitsByProduct.update(
-          item.productId,
-          (value) => value + item.quantity,
+        final kind = SalesProductKind.fromCategory(item.category);
+        quantityByKind.update(
+          kind,
+          (quantity) => quantity + item.quantity,
           ifAbsent: () => item.quantity,
+        );
+        final key = (item.productId, kind);
+        final previous = _products[key];
+        _products[key] = (
+          name: previous?.name ?? item.productName,
+          kind: kind,
+          quantity: (previous?.quantity ?? 0) + item.quantity,
         );
         final category = item.category ?? 'Tidak tercatat';
         // Allocate the invoice discount proportionally to each item's subtotal.
@@ -76,9 +100,15 @@ class SalesReport {
   final totals = SalesTotals();
   final yearly = <int, SalesTotals>{};
   final monthly = <DateTime, SalesTotals>{};
-  final unitsByProduct = <String, int>{};
-  final productNames = <String, String>{};
+  final quantityByKind = <SalesProductKind, int>{};
+  final _products = <(String, SalesProductKind), SoldProduct>{};
+
+  List<SoldProduct> get rankedProducts =>
+      _products.values.toList()..sort((a, b) {
+        final byQuantity = b.quantity.compareTo(a.quantity);
+        return byQuantity != 0 ? byQuantity : a.name.compareTo(b.name);
+      });
+
   final categories = <String, double>{};
-  final saleTypes = <String, int>{};
   final payments = <String, int>{};
 }

@@ -17,6 +17,10 @@ class AppPages {
       binding: InitialBinding(),
     ),
     GetPage(name: Routes.login, page: () => const LoginPage()),
+    GetPage(
+      name: Routes.forgotPassword,
+      page: () => const ForgotPasswordPage(),
+    ),
     GetPage(name: Routes.register, page: () => const RegisterPage()),
     GetPage(name: Routes.shell, page: () => const ShellPage()),
     GetPage(name: Routes.categories, page: () => const CategoriesPage()),

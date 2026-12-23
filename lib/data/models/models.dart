@@ -4,12 +4,16 @@ class UserModel {
   final String email;
   final String passwordHash;
   final String salt;
+  final String? recoveryHash;
+  final bool biometricEnabled;
   const UserModel({
     required this.id,
     required this.name,
     required this.email,
     required this.passwordHash,
     required this.salt,
+    this.recoveryHash,
+    this.biometricEnabled = false,
   });
   factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
     id: json['id'] as String,
@@ -17,6 +21,8 @@ class UserModel {
     email: json['email'] as String,
     passwordHash: json['passwordHash'] as String,
     salt: json['salt'] as String,
+    recoveryHash: json['recoveryHash'] as String?,
+    biometricEnabled: json['biometricEnabled'] == true,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -24,6 +30,8 @@ class UserModel {
     'email': email,
     'passwordHash': passwordHash,
     'salt': salt,
+    if (recoveryHash != null) 'recoveryHash': recoveryHash,
+    if (biometricEnabled) 'biometricEnabled': true,
   };
 }
 

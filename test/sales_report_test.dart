@@ -58,8 +58,15 @@ void main() {
       expect(report.totals.revenue, 15000);
       expect(report.totals.profit, 5000);
       expect(report.totals.units, 3);
+      expect(report.quantityByKind, {
+        SalesProductKind.food: 2,
+        SalesProductKind.drink: 1,
+      });
+      expect(report.rankedProducts, [
+        (name: 'Makaroni', kind: SalesProductKind.food, quantity: 2),
+        (name: 'Teh', kind: SalesProductKind.drink, quantity: 1),
+      ]);
       expect(report.categories, {'Makanan': 7500.0, 'Minuman': 7500.0});
-      expect(report.saleTypes, {'Online': 1});
       expect(report.payments, {'QRIS': 1});
       expect(report.monthly.keys.single, DateTime(2025, 12));
       expect(report.yearly[2026]?.revenue, 8000);

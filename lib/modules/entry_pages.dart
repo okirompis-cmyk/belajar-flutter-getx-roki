@@ -5,7 +5,9 @@ import 'package:get/get.dart';
 
 import '../app/controllers/app_controller.dart';
 import '../app/routes/app_routes.dart';
+import '../core/services/biometric_service.dart';
 import '../core/services/notification_service.dart';
+import '../data/models/models.dart';
 
 const _brown = Color(0xFF57260F);
 const _muted = Color(0xFF795228);
@@ -199,34 +201,49 @@ class _LoginPageState extends State<LoginPage> {
       notifyInApp('Gagal', 'Email atau kata sandi salah');
       return;
     }
+    await _signIn(app, () async => user);
+  }
+
+  Future<void> _loginWithBiometrics() async {
+    final app = Get.find<AppController>();
+    await _signIn(app, () async {
+      final account = app.auth.biometricUser();
+      if (account == null) {
+        throw StateError(
+          'Masuk dengan kata sandi, lalu aktifkan biometrik di Profil.',
+        );
+      }
+      final verified = await Get.find<BiometricService>().verify(
+        'Verifikasi biometrik untuk masuk ke akun Kasir ROCHIS.',
+      );
+      if (!verified) return null;
+      final current = app.auth.biometricUser();
+      return current?.id == account.id ? current : null;
+    });
+  }
+
+  Future<void> _signIn(
+    AppController app,
+    Future<UserModel?> Function() verify,
+  ) async {
+    if (_submitting) return;
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     try {
+      final user = await verify();
+      if (!mounted || user == null) return;
       await app.auth.setCurrentUser(user);
       if (!mounted) return;
       app.currentUser.value = user;
       Get.offAllNamed(Routes.shell);
+    } on StateError catch (error) {
+      if (mounted) notifyInApp('Gagal', error.message);
     } catch (_) {
-      if (mounted) notifyInApp('Gagal', 'Sesi masuk tidak dapat disimpan');
+      if (mounted)
+        notifyInApp('Gagal', 'Tidak dapat masuk. Coba lagi dengan kata sandi.');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
-  }
-
-  void _showHelp(String title, String message) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
-    );
   }
 
   InputDecoration _field(String label, IconData icon, {Widget? suffix}) {
@@ -359,9 +376,9 @@ class _LoginPageState extends State<LoginPage> {
                     child: TextButton(
                       onPressed: _submitting
                           ? null
-                          : () => _showHelp(
-                              'Lupa kata sandi?',
-                              'Akun tersimpan di perangkat ini. Setel ulang kata sandi belum tersedia.',
+                          : () => Get.toNamed(
+                              Routes.forgotPassword,
+                              arguments: _email.text.trim(),
                             ),
                       style: TextButton.styleFrom(foregroundColor: _muted),
                       child: const Text('Lupa Kata Sandi?'),
@@ -411,12 +428,7 @@ class _LoginPageState extends State<LoginPage> {
             backgroundColor: const Color(0xFFFFF7E1),
             side: const BorderSide(color: _border),
           ),
-          onPressed: _submitting
-              ? null
-              : () => _showHelp(
-                  'Masuk dengan Sidik Jari',
-                  'Masuk dengan sidik jari belum tersedia. Gunakan email dan kata sandi.',
-                ),
+          onPressed: _submitting ? null : _loginWithBiometrics,
           icon: const Icon(Icons.fingerprint, color: _muted),
           label: const Text(
             'Masuk dengan Sidik Jari',
@@ -434,6 +446,159 @@ class _LoginPageState extends State<LoginPage> {
           style: TextStyle(color: _muted),
         ),
       ],
+    ),
+  );
+}
+
+class ForgotPasswordPage extends StatefulWidget {
+  const ForgotPasswordPage({super.key});
+
+  @override
+  State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+}
+
+class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
+  final _form = GlobalKey<FormState>();
+  late final _email = TextEditingController(
+    text: Get.arguments is String ? Get.arguments as String : '',
+  );
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _code.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reset() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    final app = Get.find<AppController>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final reset = await app.auth.resetPassword(
+        _email.text,
+        _code.text,
+        _password.text,
+      );
+      if (!mounted) return;
+      if (reset) {
+        if (app.currentUser.value != null && app.auth.currentUser() == null) {
+          await app.logout();
+          if (!mounted) return;
+        }
+        Get.offAllNamed(Routes.login);
+        notifyInApp(
+          'Berhasil',
+          'Kata sandi diperbarui. Masuk dengan kata sandi baru.',
+        );
+      } else {
+        setState(() => _error = 'Email atau kode pemulihan tidak valid.');
+      }
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _error = 'Kata sandi tidak dapat diperbarui. Coba lagi.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Lupa Kata Sandi')),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 450),
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const Text(
+                'Masukkan email akun dan kode pemulihan yang sudah Anda simpan dari Profil. Tanpa kode tersebut, akun lokal tidak bisa direset. Kasir ROCHIS tidak mengirim tautan lewat email.',
+              ),
+              const SizedBox(height: 16),
+              Form(
+                key: _form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    TextFormField(
+                      controller: _email,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(labelText: 'Email'),
+                      validator: (value) =>
+                          GetUtils.isEmail(value?.trim() ?? '')
+                          ? null
+                          : 'Masukkan email yang valid',
+                    ),
+                    TextFormField(
+                      controller: _code,
+                      enabled: !_busy,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Kode pemulihan',
+                      ),
+                      validator: (value) => (value?.trim().isEmpty ?? true)
+                          ? 'Masukkan kode pemulihan'
+                          : null,
+                    ),
+                    TextFormField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Kata sandi baru',
+                      ),
+                      validator: (value) => (value?.length ?? 0) < 8
+                          ? 'Kata sandi minimal 8 karakter'
+                          : null,
+                    ),
+                    TextFormField(
+                      enabled: !_busy,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Ulangi kata sandi baru',
+                      ),
+                      validator: (value) => value == _password.text
+                          ? null
+                          : 'Kata sandi tidak sama',
+                    ),
+                    if (_error case final error?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    FilledButton(
+                      onPressed: _busy ? null : _reset,
+                      child: Text(
+                        _busy ? 'Menyimpan…' : 'Setel ulang kata sandi',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }

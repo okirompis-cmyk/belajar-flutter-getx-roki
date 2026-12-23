@@ -12,10 +12,11 @@ import '../core/constants/rochis_palette.dart';
 import '../core/services/notification_service.dart';
 import '../core/utils/formatters.dart';
 import '../data/models/models.dart';
+import 'cart_page.dart';
 
 class ProductsPage extends StatefulWidget {
-  const ProductsPage({super.key, required this.onOrder});
-  final VoidCallback onOrder;
+  const ProductsPage({super.key, required this.onCheckout});
+  final VoidCallback onCheckout;
 
   @override
   State<ProductsPage> createState() => _ProductsPageState();
@@ -24,6 +25,14 @@ class ProductsPage extends StatefulWidget {
 class _ProductsPageState extends State<ProductsPage> {
   String _search = '';
   String? _category;
+
+  Future<void> _openCart() async {
+    FocusScope.of(context).unfocus();
+    final checkout = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const CartPage()));
+    if (mounted && checkout == true) widget.onCheckout();
+  }
 
   void _editProduct(AppController app, [ProductModel? product]) {
     showDialog<void>(
@@ -37,11 +46,23 @@ class _ProductsPageState extends State<ProductsPage> {
     final app = Get.find<AppController>();
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Produk')),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Tambah produk',
-        onPressed: () => _editProduct(app),
-        child: const Icon(Icons.add),
+      appBar: AppBar(
+        title: const Text('Produk'),
+        actions: [
+          IconButton(
+            tooltip: 'Tambah produk',
+            onPressed: () => _editProduct(app),
+            icon: const Icon(Icons.add),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      floatingActionButton: Obx(
+        () => FloatingActionButton.extended(
+          onPressed: _openCart,
+          icon: const Icon(Icons.shopping_cart_outlined),
+          label: Text('Keranjang (${app.cartItemCount})'),
+        ),
       ),
       body: Obx(() {
         final chosenCategory = _category;
@@ -192,14 +213,16 @@ class _ProductsPageState extends State<ProductsPage> {
                             end: 8,
                             start: 8,
                             child: FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                backgroundColor:
+                                    theme.colorScheme.primaryContainer,
+                                foregroundColor:
+                                    theme.colorScheme.onPrimaryContainer,
+                              ),
                               onPressed:
                                   checkingOut || quantities[p.id]! >= p.stock
                                   ? null
-                                  : () {
-                                      if (app.addToCart(p.id)) {
-                                        widget.onOrder();
-                                      }
-                                    },
+                                  : () => app.addToCart(p.id),
                               child: Text(
                                 quantities[p.id] == 0
                                     ? 'Pesan'

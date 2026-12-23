@@ -1,6 +1,7 @@
 abstract class Routes {
   static const splash = '/';
   static const login = '/login';
+  static const forgotPassword = '/lupa-kata-sandi';
   static const register = '/register';
   static const shell = '/shell';
   static const products = '/products';

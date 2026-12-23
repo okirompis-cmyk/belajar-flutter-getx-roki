@@ -1,9 +1,12 @@
 import 'package:get/get.dart';
 
+import '../../core/services/biometric_service.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/receipt_generator_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../data/repositories/repositories.dart';
 import '../controllers/app_controller.dart';
+import '../controllers/printer_controller.dart';
 
 class InitialBinding extends Bindings {
   @override
@@ -14,6 +17,11 @@ class InitialBinding extends Bindings {
     Get.put(CategoryRepository(storage), permanent: true);
     Get.put(TransactionRepository(storage), permanent: true);
     Get.put(NotificationService(), permanent: true);
+    Get.put(BiometricService(), permanent: true);
+    Get.put(
+      PrinterController(storage, const ReceiptGeneratorService()),
+      permanent: true,
+    );
     Get.put(
       AppController(
         Get.find<AuthRepository>(),

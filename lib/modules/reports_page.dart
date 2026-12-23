@@ -26,6 +26,8 @@ const _months = [
 final _number = NumberFormat.decimalPattern('id_ID');
 String _dateLabel(DateTime date) =>
     '${date.day} ${_months[date.month - 1]} ${date.year}';
+String _quantityLabel(int quantity, SalesProductKind kind) =>
+    '${_number.format(quantity)} ${kind.label}';
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
@@ -81,8 +83,9 @@ class _ReportsPageState extends State<ReportsPage> {
         final totals = report.totals;
         final categories = report.categories.entries.toList()
           ..sort((a, b) => b.value.compareTo(a.value));
-        final products = report.unitsByProduct.entries.toList()
-          ..sort((a, b) => b.value.compareTo(a.value));
+        final products = report.rankedProducts;
+        final foodSold = report.quantityByKind[SalesProductKind.food] ?? 0;
+        final drinksSold = report.quantityByKind[SalesProductKind.drink] ?? 0;
         final monthly = report.monthly.keys.toList()..sort();
         final annual = report.yearly.keys.toList()..sort();
         return ListView(
@@ -207,8 +210,18 @@ class _ReportsPageState extends State<ReportsPage> {
                 ),
               ),
               _panel(
-                'Produk terjual',
-                _metric(context, '${_number.format(totals.units)} unit'),
+                'Produk makanan terjual',
+                _metric(
+                  context,
+                  _quantityLabel(foodSold, SalesProductKind.food),
+                ),
+              ),
+              _panel(
+                'Produk minuman terjual',
+                _metric(
+                  context,
+                  _quantityLabel(drinksSold, SalesProductKind.drink),
+                ),
               ),
             ], minWidth: 180),
             if (totals.missingCosts > 0)
@@ -225,29 +238,6 @@ class _ReportsPageState extends State<ReportsPage> {
                 child: Text('Tidak ada transaksi pada periode ini.'),
               ),
             const SizedBox(height: 12),
-            _reportRow([
-              _panel(
-                'Produk terlaris',
-                products.isEmpty
-                    ? _empty
-                    : _metric(
-                        context,
-                        report.productNames[products.first.key]!,
-                        detail: '${_number.format(products.first.value)} unit',
-                      ),
-              ),
-              _panel(
-                'Kategori terlaris',
-                categories.isEmpty
-                    ? _empty
-                    : _metric(
-                        context,
-                        categories.first.key,
-                        detail: formatCurrency(categories.first.value),
-                      ),
-              ),
-            ], minWidth: 160),
-            const SizedBox(height: 12),
             _panel(
               'Penjualan vs laba per bulan',
               _bars(context, [
@@ -260,7 +250,17 @@ class _ReportsPageState extends State<ReportsPage> {
             ),
             const SizedBox(height: 12),
             _reportRow([
-              _panel('Jenis penjualan', _donut(context, report.saleTypes)),
+              _panel(
+                'Jenis penjualan',
+                _donut(context, {
+                  if (report.quantityByKind[SalesProductKind.food]
+                      case final porsi? when porsi > 0)
+                    'Makanan': porsi,
+                  if (report.quantityByKind[SalesProductKind.drink]
+                      case final cup? when cup > 0)
+                    'Minuman': cup,
+                }, caption: 'Berdasarkan jumlah porsi dan cup terjual'),
+              ),
               _panel('Cara pembayaran', _donut(context, report.payments)),
             ], minWidth: 265),
             const SizedBox(height: 12),
@@ -289,7 +289,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         context,
                         categories,
                         (entry) => entry.key,
-                        formatCurrency,
+                        (entry) => formatCurrency(entry.value),
                         shareOf: totals.revenue,
                       ),
               ),
@@ -301,9 +301,12 @@ class _ReportsPageState extends State<ReportsPage> {
                   ? _empty
                   : _ranking(
                       context,
-                      products.take(10).toList(),
-                      (entry) => report.productNames[entry.key]!,
-                      (value) => '${_number.format(value)} unit',
+                      [
+                        for (final product in products.take(10))
+                          MapEntry(product, product.quantity),
+                      ],
+                      (entry) => entry.key.name,
+                      (entry) => _quantityLabel(entry.value, entry.key.kind),
                     ),
             ),
           ],
@@ -347,19 +350,14 @@ Widget _panel(String title, Widget child) => Card(
   ),
 );
 
-Widget _metric(BuildContext context, String value, {String? detail}) => Column(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    Text(value, style: Theme.of(context).textTheme.titleLarge),
-    if (detail != null) Text(detail),
-  ],
-);
+Widget _metric(BuildContext context, String value) =>
+    Text(value, style: Theme.of(context).textTheme.titleLarge);
 
-Widget _ranking<T extends num>(
+Widget _ranking<K, T extends num>(
   BuildContext context,
-  List<MapEntry<String, T>> entries,
-  String Function(MapEntry<String, T>) label,
-  String Function(T) valueLabel, {
+  List<MapEntry<K, T>> entries,
+  String Function(MapEntry<K, T>) label,
+  String Function(MapEntry<K, T>) valueLabel, {
   double? shareOf,
 }) {
   final colors = Theme.of(context).colorScheme;
@@ -374,7 +372,7 @@ Widget _ranking<T extends num>(
           spacing: 4,
           children: [
             Text(
-              '${label(e)} · ${valueLabel(e.value)}'
+              '${label(e)} · ${valueLabel(e)}'
               '${shareOf != null && shareOf > 0 ? ' (${_percent(e.value / shareOf)})' : ''}',
             ),
             ExcludeSemantics(
@@ -524,7 +522,11 @@ Widget _bars(
   );
 }
 
-Widget _donut(BuildContext context, Map<String, int> values) {
+Widget _donut(
+  BuildContext context,
+  Map<String, int> values, {
+  String caption = 'Berdasarkan jumlah transaksi',
+}) {
   if (values.isEmpty) return _empty;
   final theme = Theme.of(context);
   final colors = [
@@ -558,7 +560,7 @@ Widget _donut(BuildContext context, Map<String, int> values) {
           colors[i % colors.length],
           '${entries[i].key} · ${_percent(entries[i].value / total)}',
         ),
-      const Text('Berdasarkan jumlah transaksi'),
+      Text(caption, textAlign: TextAlign.center),
     ],
   );
 }

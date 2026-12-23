@@ -6,8 +6,9 @@ import 'package:get/get.dart';
 import '../app/controllers/app_controller.dart';
 import '../core/utils/formatters.dart';
 import '../data/models/models.dart';
+import 'printer_settings_view.dart';
 
-const _rollingWindow = Duration(hours: 24);
+const _years = [2026, 2027, 2028, 2029, 2030];
 const _monthNames = [
   'Januari',
   'Februari',
@@ -24,8 +25,8 @@ const _monthNames = [
 ];
 
 enum TransactionPeriod {
+  today('Hari Ini'),
   all('Semua'),
-  last24Hours('24 Jam Terakhir'),
   month('Bulan'),
   year('Tahun');
 
@@ -44,17 +45,14 @@ List<TransactionModel> transactionsInPeriod(
   final localNow = now.toLocal();
   final selectedYear = year ?? localNow.year;
   final selectedMonth = month ?? localNow.month;
-  final cutoff = now.subtract(_rollingWindow);
   return transactions.where((transaction) {
-    final date = transaction.createdAt;
+    final date = transaction.createdAt.toLocal();
     return switch (period) {
+      TransactionPeriod.today => DateUtils.isSameDay(date, localNow),
       TransactionPeriod.all => true,
-      TransactionPeriod.last24Hours =>
-        !date.isBefore(cutoff) && !date.isAfter(now),
       TransactionPeriod.month =>
-        date.toLocal().year == selectedYear &&
-            date.toLocal().month == selectedMonth,
-      TransactionPeriod.year => date.toLocal().year == selectedYear,
+        date.year == selectedYear && date.month == selectedMonth,
+      TransactionPeriod.year => date.year == selectedYear,
     };
   }).toList()..sort((a, b) {
     final byDate = b.createdAt.compareTo(a.createdAt);
@@ -63,7 +61,9 @@ List<TransactionModel> transactionsInPeriod(
 }
 
 class TransactionsPage extends StatefulWidget {
-  const TransactionsPage({super.key});
+  const TransactionsPage({super.key, this.now = DateTime.now});
+
+  final DateTime Function() now;
 
   @override
   State<TransactionsPage> createState() => _TransactionsPageState();
@@ -75,7 +75,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
   late final AppLifecycleListener _lifecycleListener;
   Timer? _refreshTimer;
   bool _visible = false;
-  TransactionPeriod _period = TransactionPeriod.all;
+  TransactionPeriod _period = TransactionPeriod.today;
   int? _year;
   int? _month;
 
@@ -108,34 +108,16 @@ class _TransactionsPageState extends State<TransactionsPage> {
     _refreshTimer = null;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (!_visible ||
-        _period != TransactionPeriod.last24Hours ||
+        _period != TransactionPeriod.today ||
         lifecycle == AppLifecycleState.hidden ||
         lifecycle == AppLifecycleState.paused ||
         lifecycle == AppLifecycleState.detached) {
       return;
     }
 
-    final now = DateTime.now();
-    Duration? nextChange;
-    for (final transaction in _app.transactionList) {
-      final date = transaction.createdAt;
-      final transition = date.isAfter(now) ? date : date.add(_rollingWindow);
-      final delay = transition.difference(now);
-      if (delay >= Duration.zero &&
-          (nextChange == null || delay < nextChange)) {
-        nextChange = delay;
-      }
-    }
-    if (nextChange != null) {
-      // Expiry is inclusive, so refresh just after the boundary.
-      final milliseconds = nextChange.inMilliseconds + 1;
-      _refreshTimer = Timer(
-        milliseconds > _rollingWindow.inMilliseconds
-            ? _rollingWindow
-            : Duration(milliseconds: milliseconds),
-        _refresh,
-      );
-    }
+    final now = widget.now().toLocal();
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    _refreshTimer = Timer(midnight.difference(now), _refresh);
   }
 
   @override
@@ -148,8 +130,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final year = _year ?? now.year;
+    final now = widget.now().toLocal();
+    final year = _year ?? now.year.clamp(_years.first, _years.last).toInt();
     final month = _month ?? now.month;
     final source = _app.transactionList;
     final transactions = transactionsInPeriod(
@@ -173,10 +155,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 if (index == 0) {
                   return _buildFilters(
                     context,
-                    source,
                     year,
                     month,
-                    now.year,
                     transactions.length,
                     total,
                   );
@@ -185,14 +165,39 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   return Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      source.isEmpty
-                          ? 'Belum ada transaksi'
+                      _period == TransactionPeriod.today
+                          ? 'Belum ada transaksi hari ini'
                           : 'Tidak ada transaksi pada periode ini',
                       textAlign: TextAlign.center,
                     ),
                   );
                 }
-                return _TransactionCard(transaction: transactions[index - 1]);
+                final transaction = transactions[index - 1];
+                final date = transaction.createdAt.toLocal();
+                final card = _TransactionCard(transaction: transaction);
+                if (index > 1 &&
+                    DateUtils.isSameDay(
+                      date,
+                      transactions[index - 2].createdAt.toLocal(),
+                    )) {
+                  return card;
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          '${date.day} ${_monthNames[date.month - 1]} ${date.year}',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                    ),
+                    card,
+                  ],
+                );
               },
             ),
           ),
@@ -203,21 +208,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
   Widget _buildFilters(
     BuildContext context,
-    List<TransactionModel> source,
     int year,
     int month,
-    int currentYear,
     int count,
     double total,
   ) {
     final theme = Theme.of(context);
-    final years = {
-      year,
-      currentYear,
-      if (_period == TransactionPeriod.month ||
-          _period == TransactionPeriod.year)
-        for (final t in source) t.createdAt.toLocal().year,
-    }.toList()..sort((a, b) => b.compareTo(a));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -251,6 +247,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   SizedBox(
                     width: 160,
                     child: DropdownButtonFormField<int>(
+                      key: ValueKey(month),
                       decoration: const InputDecoration(
                         labelText: 'Pilih bulan',
                       ),
@@ -269,11 +266,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 SizedBox(
                   width: 136,
                   child: DropdownButtonFormField<int>(
+                    key: ValueKey(year),
                     decoration: const InputDecoration(labelText: 'Pilih tahun'),
                     initialValue: year,
                     isExpanded: true,
                     items: [
-                      for (final option in years)
+                      for (final option in _years)
                         DropdownMenuItem(value: option, child: Text('$option')),
                     ],
                     onChanged: (value) => setState(() => _year = value),
@@ -281,9 +279,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 ),
               ],
             ),
-          if (_period == TransactionPeriod.last24Hours)
+          if (_period == TransactionPeriod.today)
             Text(
-              'Transaksi yang lebih lama tetap tersedia di Semua.',
+              'Berganti pukul 00.00. Transaksi sebelumnya tersedia di Semua.',
               style: theme.textTheme.bodySmall,
             ),
           Card(
@@ -381,6 +379,7 @@ class _TransactionCard extends StatelessWidget {
                   ),
                 ],
               ),
+              PrintReceiptButton(sale: t),
             ],
           ),
         ),

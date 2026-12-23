@@ -6,4 +6,5 @@ abstract class StorageKeys {
   static const transactions = 'transactions';
   static const stockHistory = 'stock_history';
   static const appSettings = 'app_settings';
+  static const receiptPrinter = 'receipt_printer';
 }

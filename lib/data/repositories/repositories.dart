@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -56,19 +57,102 @@ class AuthRepository {
     }
   }
 
+  UserModel? biometricUser() =>
+      users().where((user) => user.biometricEnabled).firstOrNull;
+
+  Future<void> setBiometric(
+    UserModel user,
+    String password,
+    bool enabled,
+  ) async {
+    if (login(user.email, password)?.id != user.id) {
+      throw StateError('Kata sandi salah.');
+    }
+    await _storage.writeList(StorageKeys.users, [
+      for (final account in users())
+        if (account.id == user.id || (enabled && account.biometricEnabled))
+          {
+            ...account.toJson(),
+            'biometricEnabled': enabled && account.id == user.id,
+          }
+        else
+          account.toJson(),
+    ]);
+  }
+
+  Future<String> createRecoveryCode(UserModel user, String password) async {
+    if (login(user.email, password)?.id != user.id) {
+      throw StateError('Kata sandi salah.');
+    }
+    final random = Random.secure();
+    final code = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join().toUpperCase();
+    await _storage.writeList(StorageKeys.users, [
+      for (final account in users())
+        if (account.id == user.id)
+          {...account.toJson(), 'recoveryHash': _recoveryHash(code)}
+        else
+          account.toJson(),
+    ]);
+    return [
+      for (var i = 0; i < code.length; i += 8) code.substring(i, i + 8),
+    ].join('-');
+  }
+
+  static String _recoveryHash(String code) =>
+      sha256.convert(utf8.encode(code)).toString();
+
+  Future<bool> resetPassword(String email, String code, String password) async {
+    if (password.length < 8) throw StateError('Kata sandi minimal 8 karakter.');
+    final normalized = email.trim().toLowerCase();
+    final key = code.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    if (!RegExp(r'^[0-9A-F]{32}$').hasMatch(key)) return false;
+    final accounts = users();
+    final index = accounts.indexWhere((user) => user.email == normalized);
+    if (index < 0 || accounts[index].recoveryHash != _recoveryHash(key))
+      return false;
+    final account = accounts[index];
+    final random = Random.secure();
+    final salt = List.generate(16, (_) => random.nextInt(256)).join('-');
+    accounts[index] = UserModel(
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      salt: salt,
+      passwordHash: sha256.convert('$salt$password'.codeUnits).toString(),
+    );
+    final wasSignedIn = currentUser()?.id == account.id;
+    await _storage.writeList(
+      StorageKeys.users,
+      accounts.map((user) => user.toJson()).toList(),
+    );
+    if (wasSignedIn) await setCurrentUser(null);
+    return true;
+  }
+
   Future<void> setCurrentUser(UserModel? user) async {
     if (user == null) {
       await _storage.remove(StorageKeys.currentUser);
     } else {
-      await _storage.write(StorageKeys.currentUser, user.toJson());
+      await _storage.write(StorageKeys.currentUser, {
+        'id': user.id,
+        'passwordHash': user.passwordHash,
+      });
     }
   }
 
   UserModel? currentUser() {
     final value = _storage.read<Map>(StorageKeys.currentUser);
-    return value == null
-        ? null
-        : UserModel.fromJson(Map<String, dynamic>.from(value));
+    if (value == null) return null;
+    return users()
+        .where(
+          (user) =>
+              user.id == value['id'] &&
+              user.passwordHash == value['passwordHash'],
+        )
+        .firstOrNull;
   }
 }
 
